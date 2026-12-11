@@ -1,0 +1,72 @@
+{
+    "appId": "io.github.cxxy2573.phiedit",
+    "asar": true,
+    "productName": "Phiedit_2573",
+    "copyright": "Copyright © 2025 程序小袁_2573. All rights reserved.",
+    "directories": {
+        "output": "dist_electron"
+    },
+    "files": [
+        "dist_electron/bundled/**/*",
+        "dist_electron/**/*.js",
+        "node_modules/**/*",
+        "resources/**/*",
+        "public/**/*"
+    ],
+    "win": {
+        "target": [
+            "nsis",
+            "msi"
+        ],
+        "icon": "build/icon.ico",
+        "artifactName": "${productName}-Setup-${version}.${ext}"
+    },
+    "mac": {
+        "target": [
+            "dmg",
+            "pkg"
+        ],
+        "icon": "build/icon.icns",
+        "artifactName": "${productName}-Setup-${version}.${ext}"
+    },
+    "linux": {
+        "target": [
+            "deb",
+            "rpm"
+        ],
+        "icon": "build/icon.png",
+        "artifactName": "${productName}-Setup-${version}.${ext}"
+    },
+    "electronDownload": {
+        "mirror": "https://npmmirror.com/mirrors/electron/"
+    },
+    "nsis": {
+        "oneClick": false,
+        "allowToChangeInstallationDirectory": true
+    },
+    "extraMetadata": {
+        "main": "background.js"
+    },
+    "extraFiles": [
+        {
+            "from": "dist-electron",
+            "to": ".",
+            "filter": [
+                "**/*"
+            ]
+        }
+    ],
+    "extraResources": [
+        {
+            "from": "resources/",
+            "to": ".",
+            "filter": [
+                "**/*"
+            ]
+        },
+        {
+            "from": "tips.txt",
+            "to": ".."
+        }
+    ]
+}
