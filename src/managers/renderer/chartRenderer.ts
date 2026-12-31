@@ -110,6 +110,14 @@ interface PreviewMaskButton {
 
 export default class ChartRenderer extends Manager {
     private offscreenCanvas = new OffscreenCanvas(Constants.CANVAS_WIDTH, Constants.CANVAS_HEIGHT);
+
+    /**
+     * 噪域高清渲染用的离屏画布（宽高 = 主离屏画布 × BLOCK_AREA_HD_SCALE）。
+     * 开启「噪域高清」时，噪域先画到这张画布上，再缩小贴回 offscreenCanvas。
+     * 尺寸随主画布变化时才重建（见 getBlockAreaHdCanvas）。
+     */
+    private blockAreaHdCanvas: OffscreenCanvas | null = null;
+
     private shaderCanvas: HTMLCanvasElement | null = null;
     private gl: WebGLRenderingContext | null = null;
     private shaderProgram: WebGLProgram | null = null;
@@ -1745,7 +1753,20 @@ export default class ChartRenderer extends Manager {
             return;
         }
 
-        const ctx = canvasUtils.getOffscreenCanvasContext(this.offscreenCanvas);
+        const settingsManager = store.useManager("settingsManager");
+        const hdEnabled = settingsManager._settings.hdBlockArea;
+        const scale = hdEnabled ? Constants.BLOCK_AREA_HD_SCALE : 1;
+
+        // 高清开启时：噪域先画到放大 scale 倍的高清离屏画布，最后缩小贴回主离屏画布
+        const hdCanvas = hdEnabled ? this.getBlockAreaHdCanvas() : null;
+        const targetCanvas = hdCanvas ?? this.offscreenCanvas;
+        const ctx = canvasUtils.getOffscreenCanvasContext(targetCanvas);
+
+        if (hdCanvas) {
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.clearRect(0, 0, hdCanvas.width, hdCanvas.height);
+        }
+
         const seconds = store.getSeconds();
 
         // 已激活的普通噪域，作为并集的成员
@@ -1785,13 +1806,42 @@ export default class ChartRenderer extends Manager {
         const region = computeBlockAreaRegion(normalPolygons, subtractPolygons);
 
         if (region !== null && region.length > 0) {
-            this.drawBlockAreaRegion(ctx, region);
+            this.drawBlockAreaRegion(ctx, region, scale);
         }
 
         // 未激活与闪烁中的噪域直接叠加在噪域区域之上
         for (const overlay of overlays) {
-            this.drawBlockAreaQuad(ctx, overlay.corners, overlay.color);
+            this.drawBlockAreaQuad(ctx, overlay.corners, overlay.color, scale);
         }
+
+        // 高清：把放大绘制的高清噪域缩小贴回主离屏画布
+        if (hdCanvas) {
+            const mainCtx = canvasUtils.getOffscreenCanvasContext(this.offscreenCanvas);
+            mainCtx.save();
+            mainCtx.imageSmoothingEnabled = true;
+            mainCtx.imageSmoothingQuality = "high";
+            mainCtx.drawImage(
+                hdCanvas,
+                0, 0, hdCanvas.width, hdCanvas.height,
+                0, 0, this.offscreenCanvas.width, this.offscreenCanvas.height
+            );
+            mainCtx.restore();
+        }
+    }
+
+    /**
+     * 获取噪域高清渲染用的离屏画布。
+     * 宽高为主离屏画布的 BLOCK_AREA_HD_SCALE 倍，主画布尺寸变化时重建。
+     */
+    private getBlockAreaHdCanvas(): OffscreenCanvas {
+        const width = this.offscreenCanvas.width * Constants.BLOCK_AREA_HD_SCALE;
+        const height = this.offscreenCanvas.height * Constants.BLOCK_AREA_HD_SCALE;
+
+        if (!this.blockAreaHdCanvas || this.blockAreaHdCanvas.width !== width || this.blockAreaHdCanvas.height !== height) {
+            this.blockAreaHdCanvas = new OffscreenCanvas(width, height);
+        }
+
+        return this.blockAreaHdCanvas;
     }
 
     /**
@@ -1870,12 +1920,15 @@ export default class ChartRenderer extends Manager {
      * 绘制噪域区域的内部与边框。
      * @param ctx 绘制上下文
      * @param region 噪域区域，可能含有多个多边形与洞
+     * @param scale 绘制缩放倍率（噪域高清时为 BLOCK_AREA_HD_SCALE，否则为 1）
      */
-    private drawBlockAreaRegion(ctx: OffscreenCanvasRenderingContext2D, region: MultiPolygon) {
+    private drawBlockAreaRegion(ctx: OffscreenCanvasRenderingContext2D, region: MultiPolygon, scale = 1) {
         const path = this.createPolygonPath(region.flat());
 
         ctx.save();
-        ctx.resetTransform();
+
+        // 坐标、线宽都按 scale 放大（原来的 resetTransform 会丢掉放大，这里改用 setTransform）
+        ctx.setTransform(scale, 0, 0, scale, 0, 0);
         ctx.globalAlpha = 1;
         ctx.fillStyle = colorToString(Constants.BLOCK_AREA_ACTIVE_FILL_COLOR);
 
@@ -1895,12 +1948,13 @@ export default class ChartRenderer extends Manager {
      * @param ctx 绘制上下文
      * @param corners 矩形的四个角
      * @param color 填充颜色
+     * @param scale 绘制缩放倍率（噪域高清时为 BLOCK_AREA_HD_SCALE，否则为 1）
      */
-    private drawBlockAreaQuad(ctx: OffscreenCanvasRenderingContext2D, corners: Pair[], color: RGBAcolor) {
+    private drawBlockAreaQuad(ctx: OffscreenCanvasRenderingContext2D, corners: Pair[], color: RGBAcolor, scale = 1) {
         const path = this.createPolygonPath([corners]);
 
         ctx.save();
-        ctx.resetTransform();
+        ctx.setTransform(scale, 0, 0, scale, 0, 0);
         ctx.globalAlpha = 1;
         ctx.fillStyle = colorToString(color);
         ctx.fill(path);

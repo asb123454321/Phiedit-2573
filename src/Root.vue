@@ -6,6 +6,34 @@
     <Suspense>
         <RouterView />
     </Suspense>
+
+    <!--
+        触屏设备的「进入横屏模式」遮罩（方案 A）。
+
+        浏览器规定全屏必须由用户手势触发，无法自动进入，
+        因此这里用一个全屏遮罩，用户点一下即可获得手势并进入全屏 + 横屏。
+    -->
+    <div
+        v-if="showLandscapePrompt"
+        class="landscape-gate"
+    >
+        <div class="landscape-gate-content">
+            <div class="landscape-gate-icon">
+                ⛶
+            </div>
+            <h1>进入横屏模式</h1>
+            <p>编辑器在横屏下体验更好</p>
+            <button
+                class="landscape-gate-button"
+                @click="enterLandscapeMode"
+            >
+                点击进入
+            </button>
+            <p class="landscape-gate-tip">
+                若没有自动横屏，请打开手机系统的「自动旋转」并把手机横过来
+            </p>
+        </div>
+    </div>
     <ElDialog v-model="isShow">
         <template #header>
             检查更新
@@ -201,32 +229,50 @@ router.afterEach(() => {
 });
 
 /* --------------------------------------------------------------------------
- * 全局强制横屏 + 全屏（触屏设备专用）
+ * 触屏设备的全屏 + 横屏（方案 A：点击遮罩进入）
  *
- * 放在 Root 而不是编辑器里，这样首页、编辑器等所有界面都会生效。
+ * 浏览器的硬性限制：
+ *  1. requestFullscreen() 必须由「用户手势」触发，无法自动调用；
+ *  2. screen.orientation.lock() 需要先处于全屏状态；
+ *  3. Firefox 安卓 / iOS Safari 不支持方向锁定。
+ *
+ * 因此这里用一个全屏遮罩，用户点击「点击进入」即获得手势，
+ * 随即进入全屏并尝试锁定横屏。不支持的浏览器会退化为
+ * 「全屏 + 提示用户把手机横过来」，不错误、不白屏。
  * -------------------------------------------------------------------------- */
 
 /** 是否触屏设备 */
 const isTouchDevice = "ontouchstart" in window || navigator.maxTouchPoints > 0;
 
-/** 尝试锁定横屏 */
-async function lockLandscapeOrientation() {
+/** 是否显示「进入横屏模式」遮罩 */
+const showLandscapePrompt = ref(false);
+
+/** 浏览器是否支持锁定屏幕方向 */
+const supportsOrientationLock = (() => {
+    const orientation = screen.orientation as ScreenOrientation & {
+        lock?: (o: string) => Promise<void>;
+    };
+    return typeof orientation?.lock === "function";
+})();
+
+/** 尝试锁定横屏，返回是否成功 */
+async function lockLandscapeOrientation(): Promise<boolean> {
+    if (!supportsOrientationLock) return false;
+
     try {
         const orientation = screen.orientation as ScreenOrientation & {
-            lock?: (o: string) => Promise<void>;
+            lock: (o: string) => Promise<void>;
         };
-
-        if (orientation && typeof orientation.lock === "function") {
-            await orientation.lock("landscape");
-        }
+        await orientation.lock("landscape");
+        return true;
     }
     catch {
-        // 浏览器不支持或被拒绝（多数浏览器要求先进入全屏才允许锁定方向）
+        return false;
     }
 }
 
-/** 尝试进入全屏（对整个文档全屏，而不是某个局部元素） */
-async function enterAppFullscreen() {
+/** 尝试进入全屏，返回是否成功 */
+async function enterAppFullscreen(): Promise<boolean> {
     if (document.fullscreenElement) return true;
 
     const targets: (HTMLElement | null)[] = [
@@ -248,53 +294,137 @@ async function enterAppFullscreen() {
     return false;
 }
 
-/** 横屏 + 全屏一起做 */
-async function applyLandscapeFullscreen() {
-    if (!isTouchDevice) return;
+/**
+ * 用户点击「点击进入」：
+ * 本次调用处于用户手势上下文，可以正常请求全屏与方向锁定。
+ */
+async function enterLandscapeMode() {
+    showLandscapePrompt.value = false;
 
-    await enterAppFullscreen();
+    const fullscreenOk = await enterAppFullscreen();
+    const landscapeOk = await lockLandscapeOrientation();
 
-    // 全屏成功后再锁方向：部分浏览器只在全屏状态下允许锁定
-    await lockLandscapeOrientation();
+    if (!fullscreenOk) {
+        ElMessage.warning("全屏被浏览器拒绝，可继续使用，或手动全屏");
+    }
+    else if (!landscapeOk) {
+        // 多数是浏览器不支持方向锁定（如 Firefox 安卓）
+        ElMessage.info("已全屏，请开启系统「自动旋转」并把手机横过来");
+    }
+
+    // 记住用户已经点过，本次会话不再弹窗
+    try {
+        sessionStorage.setItem("phiedit-landscape-entered", "1");
+    }
+    catch {
+        // 隐私模式可能禁用 sessionStorage，忽略
+    }
 }
 
 onMounted(() => {
     if (!isTouchDevice) return;
 
-    // 进入应用时先试一次
-    void applyLandscapeFullscreen();
+    // 已经进入过（全屏中），不再打扰
+    if (document.fullscreenElement) return;
 
-    // 兜底：浏览器要求全屏必须由用户手势触发，
-    // 首次触摸屏幕时（算作用户手势）再尝试一次
-    const onFirstUserGesture = () => {
-        document.removeEventListener("touchstart", onFirstUserGesture, true);
-        document.removeEventListener("click", onFirstUserGesture, true);
-        void applyLandscapeFullscreen();
-    };
+    let enteredBefore = false;
+    try {
+        enteredBefore = sessionStorage.getItem("phiedit-landscape-entered") === "1";
+    }
+    catch {
+        enteredBefore = false;
+    }
 
-    document.addEventListener("touchstart", onFirstUserGesture, true);
-    document.addEventListener("click", onFirstUserGesture, true);
+    if (enteredBefore) return;
 
-    // 已在全屏状态下，如果用户退出全屏，下一次触摸再尝试恢复
-    const onFullscreenChange = () => {
+    // 竖屏且触屏才提示（已经是横屏就不用打扰）
+    const isPortrait = window.matchMedia("(orientation: portrait)").matches;
+    if (isPortrait) {
+        showLandscapePrompt.value = true;
+    }
+
+    // 用户退出全屏后，下次回到竖屏时重新提示
+    document.addEventListener("fullscreenchange", () => {
         if (!document.fullscreenElement) {
-            document.addEventListener("touchstart", onFirstUserGesture, true);
-            document.addEventListener("click", onFirstUserGesture, true);
+            try {
+                sessionStorage.removeItem("phiedit-landscape-entered");
+            }
+            catch {
+                // 忽略
+            }
         }
-    };
-    document.addEventListener("fullscreenchange", onFullscreenChange);
-
-    // 屏幕旋转 / 尺寸变化时也尝试保持横屏
-    const onOrientationChange = () => {
-        void lockLandscapeOrientation();
-    };
-    window.addEventListener("orientationchange", onOrientationChange);
-    window.addEventListener("resize", onOrientationChange);
+    });
 });
 </script>
 <style scoped>
 .update-dialog-content {
     display: flex;
     flex-direction: column;
+}
+
+/* 「进入横屏模式」全屏遮罩 */
+.landscape-gate {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at center, #23262e 0%, #12141a 100%);
+    color: #fff;
+    user-select: none;
+    touch-action: manipulation;
+}
+
+.landscape-gate-content {
+    text-align: center;
+    padding: 24px;
+    max-width: 520px;
+}
+
+.landscape-gate-icon {
+    font-size: 72px;
+    line-height: 1;
+    margin-bottom: 16px;
+    opacity: 0.9;
+}
+
+.landscape-gate-content h1 {
+    margin: 0 0 8px;
+    font-size: 30px;
+    font-weight: 600;
+    letter-spacing: 2px;
+}
+
+.landscape-gate-content p {
+    margin: 0;
+    font-size: 15px;
+    color: #9aa0ac;
+}
+
+.landscape-gate-button {
+    margin: 28px 0 20px;
+    padding: 14px 56px;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: 4px;
+    color: #fff;
+    background: linear-gradient(135deg, #3a7afe, #2b5fd9);
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    box-shadow: 0 6px 24px rgba(58, 122, 254, 0.4);
+    transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.landscape-gate-button:active {
+    transform: scale(0.96);
+    box-shadow: 0 3px 12px rgba(58, 122, 254, 0.3);
+}
+
+.landscape-gate-tip {
+    font-size: 13px !important;
+    color: #6b7280 !important;
+    line-height: 1.6;
 }
 </style>

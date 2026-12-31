@@ -88,41 +88,6 @@
 			margin-top: 10px;
 			font-size: 0.8em;
 		}
-
-		/*
-		 * 竖屏兜底：部分手机浏览器不支持 Screen Orientation 锁定，
-		 * 这里在竖屏时把整个应用旋转 90°，强制以横向布局呈现。
-		 *
-		 * 只在「触屏 + 竖屏」时生效，桌面端和横屏状态完全不受影响。
-		 *
-		 * 关键点：
-		 *  - 旋转后宽高必须对调（width: 100vh, height: 100vw）
-		 *  - transform 后写的先执行：rotate(90deg) 先把坐标系转 90°，
-		 *    此时元素的「向上」方向指向屏幕右侧，所以要用 translateY(-100%)
-		 *    把它沿旋转后的 Y 轴移回可视区。
-		 *    （若写成 translateY(-100vh)，旋转后 100vh 会指向横向，导致内容被推出屏幕 → 白屏）
-		 */
-		@media (orientation: portrait) and (pointer: coarse) {
-			html,
-			body {
-				overflow: hidden;
-			}
-
-			body {
-				position: fixed;
-				top: 0;
-				left: 0;
-				width: 100vh;
-				height: 100vw;
-				transform-origin: top left;
-				transform: rotate(90deg) translateY(-100%);
-			}
-
-			#app {
-				width: 100%;
-				height: 100%;
-			}
-		}
 	</style>
 	<title>Phiedit 2573</title>
 </head>
@@ -133,6 +98,13 @@
 			continue.</strong>
 	</noscript>
 	<div id="app"></div>
+	<!-- 噪域高清（rpe-next NoiseField 皮肤 GLSL 渲染器） -->
+	<script src="js/rpe_noise/noise-skin-padding.js"></script>
+	<script src="js/rpe_noise/noise-skin-compat.js"></script>
+	<script src="js/rpe_noise/noise-skin.js"></script>
+	<script src="js/rpe_noise/noise-skin-renderer.js"></script>
+	<script src="js/rpe_noise/adapter.js"></script>
+	<script src="js/noise_render.js"></script>
 	<!-- built files will be auto injected -->
 </body>
 

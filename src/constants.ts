@@ -212,6 +212,16 @@ export default class Constants {
     /** 噪域边框的宽度 */
     static readonly BLOCK_AREA_BORDER_WIDTH = 4;
 
+    /**
+     * 噪域高清渲染的倍率。
+     *
+     * 整个画面是在 CANVAS_WIDTH×CANVAS_HEIGHT（1350×900）的离屏画布上绘制的，
+     * 再按屏幕尺寸放大显示。噪域是带斜边的多边形，放大后边缘会发糊。
+     * 「噪域高清」开启时，噪域会单独画到一张宽高 × 该倍率的离屏画布上，
+     * 再缩小贴回主离屏画布，边缘就清晰了。
+     */
+    static readonly BLOCK_AREA_HD_SCALE = 2;
+
     /** 噪域在激活之前闪烁的半周期，单位为秒（每经过该时长在粉色与白色之间切换一次） */
     static readonly BLOCK_AREA_FLASH_PERIOD = 0.1;
 

@@ -111,6 +111,12 @@
             预览时显示判定线编号
         </MySwitch>
         <MySwitch
+            v-model="settingsManager.settings.hdBlockArea"
+            @change="settingsManager.saveSettings()"
+        >
+            噪域高清<em>（倍率渲染，更吃性能）</em>
+        </MySwitch>
+        <MySwitch
             v-model="settingsManager.settings.markCurrentJudgeLine"
             @change="settingsManager.saveSettings()"
         >

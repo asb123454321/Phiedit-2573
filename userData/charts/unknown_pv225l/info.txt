@@ -1,0 +1,9 @@
+#
+Name: unknown
+Charter: unknown
+Composer: unknown
+Illustrator: unknown
+Level: SP Lv.?
+Song: unknown_pv225l.ogg
+Picture: unknown_pv225l.png
+Chart: unknown_pv225l.json

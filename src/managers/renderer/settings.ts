@@ -21,6 +21,7 @@ export const defaultSettings = {
     wheelSpeed: 0.2,
     showJudgeLineNumber: true,
     markCurrentJudgeLine: true,
+    hdBlockArea: true,
     autoCheckErrors: false,
     autoHighlight: true,
     unlimitFps: false,
